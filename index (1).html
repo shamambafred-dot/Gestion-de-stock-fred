@@ -1,0 +1,1212 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Miller Stock Pro v15 - Live Cloud</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-database-compat.js"></script>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.23/jspdf.plugin.autotable.min.js"></script>
+    
+    <style>
+        :root { --primary: #0f172a; --accent: #3b82f6; --success: #10b981; --warning: #f59e0b; --danger: #ef4444; --bg: #f8fafc; }
+        body { font-family: 'Inter', system-ui, sans-serif; margin: 0; background: var(--bg); color: #1e293b; font-size: 13px; }
+        
+        #firstLaunchOverlay, #loginOverlay { position: fixed; inset: 0; background: var(--primary); display: flex; align-items: center; justify-content: center; z-index: 9999; color: white; flex-direction: column; }
+        .login-box { background: white; padding: 2rem; border-radius: 1rem; color: #333; text-align: center; width: 340px; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5); }
+        .login-box input, .login-box select { width: 100%; padding: 12px; margin: 10px 0; border: 1.5px solid #e2e8f0; border-radius: 8px; font-size: 0.95rem; box-sizing: border-box; }
+        .login-box input { text-align: center; font-size: 1.1rem; }
+        
+        #mainApp { display: none; }
+        .header { background: white; border-bottom: 1px solid #e2e8f0; padding: 0.8rem 2rem; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 100; flex-wrap: wrap; gap: 10px; }
+        .header-right { display: flex; align-items: center; gap: 12px; }
+        
+        /* ALERTE REJET DANS L'EN-TÊTE À CÔTÉ DE L'HORLOGE */
+        .rejection-header-badge { background: #fef2f2; border: 1.5px solid var(--danger); color: #991b1b; padding: 5px 12px; border-radius: 20px; font-weight: bold; font-size: 0.8rem; display: none; align-items: center; gap: 6px; animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); } 70% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); } 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); } }
+
+        .clock-display { font-size: 1.1rem; font-weight: 700; color: var(--primary); background: #f1f5f9; padding: 6px 14px; border-radius: 8px; border: 1px solid #cbd5e1; font-family: monospace; }
+        
+        #notificationArea { margin: 10px 15px 0 15px; display: flex; flex-direction: column; gap: 8px; }
+        .notif-card { background: #fef2f2; border: 1px solid #fca5a5; border-left: 6px solid var(--danger); padding: 10px 15px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; color: #991b1b; font-weight: 600; font-size: 0.85rem; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .notif-tag { background: #b91c1c; color: white; padding: 3px 8px; border-radius: 4px; font-size: 0.75rem; text-transform: uppercase; font-weight: bold; margin-right: 8px; }
+        .btn-resolve { background: var(--success); color: white; border: none; padding: 5px 10px; border-radius: 5px; cursor: pointer; font-size: 0.75rem; font-weight: bold; }
+        .btn-resolve:hover { opacity: 0.9; }
+
+        .nav-tabs { display: flex; background: #e2e8f0; padding: 5px; border-radius: 8px; margin: 15px; gap: 5px; flex-wrap: wrap; }
+        .sub-nav-tabs { display: flex; background: #cbd5e1; padding: 4px; border-radius: 6px; margin: 0 0 15px 0; gap: 5px; flex-wrap: wrap; }
+        .nav-btn { flex: 1; padding: 10px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; background: none; color: #64748b; min-width: 120px; }
+        .nav-btn.active { background: white; color: var(--primary); box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+
+        .container { max-width: 1400px; margin: 1rem auto; padding: 0 1rem; }
+        .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+        .card { background: white; padding: 1rem; border-radius: 0.8rem; border-bottom: 4px solid #ddd; text-align: center; }
+        .card span { display: block; font-size: 1.4rem; font-weight: 800; margin-top: 5px; }
+
+        .forms-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; margin-bottom: 1.5rem; }
+        .box { background: white; padding: 1.2rem; border-radius: 0.8rem; border: 1px solid #f1f5f9; box-shadow: 0 2px 4px rgba(0,0,0,0.02); }
+        .box h3 { margin: 0 0 12px 0; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+        .box input, .box textarea, .box select { width: 100%; padding: 10px; margin-bottom: 8px; border: 1px solid #e2e8f0; border-radius: 6px; box-sizing: border-box; font-family: inherit; }
+        
+        .btn { border: none; border-radius: 6px; color: white; cursor: pointer; font-weight: 600; padding: 10px; width: 100%; transition: 0.2s; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .data-grid { display: grid; grid-template-columns: 1fr 3fr; gap: 1rem; }
+        @media (max-width: 900px) { .data-grid { grid-template-columns: 1fr; } }
+        
+        .table-wrapper { background: white; border-radius: 0.8rem; border: 1px solid #e2e8f0; overflow: hidden; }
+        .section-title { padding: 12px; background: #f8fafc; font-weight: bold; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center;}
+        
+        .filter-header { display: flex; gap: 5px; padding: 10px; background: #fff; border-bottom: 1px solid #eee; flex-wrap: wrap; }
+        .filter-header input, .filter-header select { padding: 6px; border: 1px solid #ddd; border-radius: 4px; font-size: 0.75rem; flex: 1; min-width: 110px; }
+
+        .scroll-area { max-height: 500px; overflow-y: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+        td, th { padding: 10px; text-align: left; border-bottom: 1px solid #f1f5f9; }
+
+        .badge { padding: 3px 6px; border-radius: 4px; font-size: 0.65rem; font-weight: bold; display: inline-block; }
+        .b-in { background: #ecfdf5; color: var(--success); }
+        .b-out { background: #fffbeb; color: var(--warning); }
+        .b-dmg { background: #fef2f2; color: var(--danger); }
+        
+        .btn-confirm-action { background: var(--success); color: white; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 0.7rem; font-weight: bold; margin-right: 3px; }
+        .btn-reject-action { background: var(--danger); color: white; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 0.7rem; font-weight: bold; margin-right: 3px; }
+        
+        .btn-del { color: var(--danger); cursor: pointer; border: none; background: none; font-size: 1rem; margin-left: 2px; }
+        .btn-edit { color: var(--accent); cursor: pointer; border: none; background: none; font-size: 1rem; }
+        
+        .admin-banner { background: #e0f2fe; color: #0369a1; padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; font-weight: 600; font-size: 0.8rem; display: flex; align-items: center; gap: 6px; }
+        .about-card { background: white; border-radius: 0.8rem; padding: 1.5rem; border: 1px solid #e2e8f0; margin-top: 2rem; line-height: 1.6; border-top: 4px solid var(--accent); }
+        
+        .pass-input-wrapper { display: flex; gap: 5px; align-items: center; margin-bottom: 8px; }
+        .pass-input-wrapper input { margin-bottom: 0 !important; }
+        .btn-toggle-eye { background: #e2e8f0; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 12px; cursor: pointer; font-size: 0.9rem; }
+    </style>
+</head>
+<body onload="securityBridge()">
+
+<div id="firstLaunchOverlay" style="display:none">
+    <div class="login-box">
+        <h2 style="color:var(--primary)">🔑 Licence Miller</h2>
+        <input type="password" id="firstLaunchCode" placeholder="Code d'activation">
+        <button class="btn" style="background:var(--accent)" onclick="verifyFirstLaunch()">ACTIVER</button>
+    </div>
+</div>
+
+<div id="loginOverlay" style="display:none">
+    <div class="login-box">
+        <h2 style="color:var(--primary); margin-top:0;">Connexion Miller</h2>
+        
+        <div style="text-align: left; margin-bottom: 5px;">
+            <label style="font-size: 0.75rem; font-weight: bold; color: #64748b;">Espace de connexion :</label>
+        </div>
+        <select id="loginRole" onchange="updateLoginPlaceholder()">
+            <option value="user">👤 Utilisateur / Agent</option>
+            <option value="admin">🔐 Super Administrateur</option>
+        </select>
+
+        <input type="password" id="pinCode" placeholder="Mot de passe principal">
+        <button class="btn" style="background:var(--primary); margin-top:5px;" onclick="checkPin()">ENTRER</button>
+    </div>
+</div>
+
+<div id="mainApp">
+    <div class="header">
+        <h2 style="font-size: 1rem; margin:0">MILLER <span style="color:var(--accent)">STOCK CLOUD</span></h2>
+        
+        <div class="header-right">
+            <!-- MESSAGE DE REJET VISIBLE À CÔTÉ DE L'HORLOGE POUR TOUT LE MONDE -->
+            <div id="headerRejectionBadge" class="rejection-header-badge">
+                🚨 <span id="headerRejectionText">0 Rejet</span>
+            </div>
+            <div class="clock-display" id="appClock">00:00:00</div>
+            <button onclick="logout()" style="background:#f1f5f9; border:none; padding:6px 12px; border-radius:6px; cursor:pointer;">🚪 Quitter</button>
+        </div>
+    </div>
+
+    <!-- ZONE DE NOTIFICATION DÉTAILLÉE (ACCEESIBLE ET VISIBLE PAR TOUS) -->
+    <div id="notificationArea"></div>
+
+    <div class="container">
+        <div class="nav-tabs">
+            <button class="nav-btn active" id="btnStock" onclick="tryShowTab('stock')">📦 DÉPÔT PRINCIPAL</button>
+            <button class="nav-btn" id="btnKenya" onclick="tryShowTab('kenya')">🏬 DÉPÔT KENYA</button>
+            <button class="nav-btn" id="btnConfirm" onclick="tryShowTab('confirm')">📄 CONFIRMATION / REÇUS</button>
+            <button class="nav-btn" id="btnAdmin" onclick="tryShowTab('admin')">🔐 SUPER ADMIN</button>
+        </div>
+
+        <!-- DÉPÔT PRINCIPAL -->
+        <div id="stockSection">
+            <div id="readOnlyBannerMain" class="admin-banner">
+                ℹ️ Mode Agent/Utilisateur : Enregistrement libre des flux. Les données s'affichent instantanément dans les tableaux et le tableau de bord.
+            </div>
+
+            <div class="summary">
+                <div class="card" style="border-color:var(--success)">ENTRÉES<span id="statIn">0</span></div>
+                <div class="card" style="border-color:var(--warning)">SORTIES<span id="statOut">0</span></div>
+                <div class="card" style="border-color:var(--danger)">PERTES<span id="statDmg">0</span></div>
+                <div class="card" style="border-color:var(--accent)">DISPONIBLE<span id="statNet">0</span></div>
+            </div>
+
+            <div class="forms-grid">
+                <div class="box"><h3 style="color:var(--success)">📥 Réception</h3>
+                    <input type="text" id="pIn" list="fullProdList" placeholder="Produit">
+                    <input type="number" id="qIn" placeholder="Quantité">
+                    <input type="text" id="dIn" placeholder="Provenance">
+                    <input type="text" id="cIn" placeholder="Nom Chauffeur">
+                    <button class="btn btn-action" style="background:var(--success)" onclick="handle('ENTRÉE', 'main')">Ajouter</button>
+                </div>
+                <div class="box"><h3 style="color:var(--warning)">📤 Livraison</h3>
+                    <input type="text" id="pOut" list="fullProdList" placeholder="Produit">
+                    <input type="number" id="qOut" placeholder="Quantité">
+                    <input type="text" id="dOut" placeholder="Client">
+                    <input type="text" id="cOut" placeholder="Nom Chauffeur">
+                    <button class="btn btn-action" style="background:var(--warning)" onclick="handle('SORTIE', 'main')">Retirer</button>
+                </div>
+                <div class="box"><h3 style="color:var(--danger)">❌ Abîmé / Perte</h3>
+                    <input type="text" id="pDmg" list="fullProdList" placeholder="Produit">
+                    <input type="number" id="qDmg" placeholder="Quantité">
+                    <input type="text" id="dDmg" placeholder="Motif">
+                    <input type="text" id="cDmg" placeholder="Nom Chauffeur">
+                    <button class="btn btn-action" style="background:var(--danger)" onclick="handle('ABÎMÉ', 'main')">Signaler</button>
+                </div>
+            </div>
+
+            <div class="data-grid">
+                <div class="table-wrapper">
+                    <div class="section-title">📊 ÉTAT DES STOCKS</div>
+                    <div class="filter-header">
+                        <input type="text" id="sfName" onkeyup="render('main')" placeholder="Chercher produit...">
+                        <button onclick="printInventoryPDF('main')" style="cursor:pointer;">🖨️ PDF</button>
+                    </div>
+                    <div class="scroll-area"><table><thead><tr><th>Désignation</th><th>Stock</th></tr></thead><tbody id="stockTable"></tbody></table></div>
+                </div>
+                
+                <div class="table-wrapper">
+                    <div class="section-title">📜 HISTORIQUE DES FLUX</div>
+                    <div class="filter-header">
+                        <input type="text" id="filterProd" onkeyup="render('main')" placeholder="🔍 Produit...">
+                        <input type="text" id="filterProv" onkeyup="render('main')" placeholder="🔍 Provenance/Client/Chauffeur...">
+                        <input type="text" id="filterDate" onkeyup="render('main')" placeholder="🔍 Date...">
+                        <select id="filterType" onchange="render('main')">
+                            <option value="ALL">Tous les types</option>
+                            <option value="ENTRÉE">Entrée</option>
+                            <option value="SORTIE">Sortie</option>
+                            <option value="ABÎMÉ">Abîmé / Perte</option>
+                        </select>
+                        <button onclick="generateLogPDF('main')" style="cursor:pointer;">🖨️ PDF</button>
+                    </div>
+                    <div class="scroll-area">
+                        <table><thead><tr><th>Reçu</th><th>Date</th><th>Type</th><th>Produit</th><th>Qté</th><th>Note</th><th>Chauffeur</th><th>Action</th></tr></thead><tbody id="logTable"></tbody></table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- DÉPÔT KENYA -->
+        <div id="kenyaSection" style="display:none;">
+            <div id="readOnlyBannerKenya" class="admin-banner">
+                ℹ️ Mode Agent/Utilisateur : Enregistrement libre des flux pour le dépôt Kenya.
+            </div>
+
+            <div class="summary">
+                <div class="card" style="border-color:var(--success)">ENTRÉES<span id="statIn_k">0</span></div>
+                <div class="card" style="border-color:var(--warning)">SORTIES<span id="statOut_k">0</span></div>
+                <div class="card" style="border-color:var(--danger)">PERTES<span id="statDmg_k">0</span></div>
+                <div class="card" style="border-color:var(--accent)">DISPONIBLE<span id="statNet_k">0</span></div>
+            </div>
+
+            <div class="forms-grid">
+                <div class="box"><h3 style="color:var(--success)">📥 Réception</h3>
+                    <input type="text" id="pIn_k" list="fullProdList_k" placeholder="Produit">
+                    <input type="number" id="qIn_k" placeholder="Quantité">
+                    <input type="text" id="dIn_k" placeholder="Provenance">
+                    <input type="text" id="cIn_k" placeholder="Nom Chauffeur">
+                    <button class="btn btn-action" style="background:var(--success)" onclick="handle('ENTRÉE', 'kenya')">Ajouter</button>
+                </div>
+                <div class="box"><h3 style="color:var(--warning)">📤 Livraison</h3>
+                    <input type="text" id="pOut_k" list="fullProdList_k" placeholder="Produit">
+                    <input type="number" id="qOut_k" placeholder="Quantité">
+                    <input type="text" id="dOut_k" placeholder="Client">
+                    <input type="text" id="cOut_k" placeholder="Nom Chauffeur">
+                    <button class="btn btn-action" style="background:var(--warning)" onclick="handle('SORTIE', 'kenya')">Retirer</button>
+                </div>
+                <div class="box"><h3 style="color:var(--danger)">❌ Abîmé / Perte</h3>
+                    <input type="text" id="pDmg_k" list="fullProdList_k" placeholder="Produit">
+                    <input type="number" id="qDmg_k" placeholder="Quantité">
+                    <input type="text" id="dDmg_k" placeholder="Motif">
+                    <input type="text" id="cDmg_k" placeholder="Nom Chauffeur">
+                    <button class="btn btn-action" style="background:var(--danger)" onclick="handle('ABÎMÉ', 'kenya')">Signaler</button>
+                </div>
+            </div>
+
+            <div class="data-grid">
+                <div class="table-wrapper">
+                    <div class="section-title">📊 ÉTAT DES STOCKS (KENYA)</div>
+                    <div class="filter-header">
+                        <input type="text" id="sfName_k" onkeyup="render('kenya')" placeholder="Chercher produit...">
+                        <button onclick="printInventoryPDF('kenya')" style="cursor:pointer;">🖨️ PDF</button>
+                    </div>
+                    <div class="scroll-area"><table><thead><tr><th>Désignation</th><th>Stock</th></tr></thead><tbody id="stockTable_k"></tbody></table></div>
+                </div>
+                
+                <div class="table-wrapper">
+                    <div class="section-title">📜 HISTORIQUE DES FLUX (KENYA)</div>
+                    <div class="filter-header">
+                        <input type="text" id="filterProd_k" onkeyup="render('kenya')" placeholder="🔍 Produit...">
+                        <input type="text" id="filterProv_k" onkeyup="render('kenya')" placeholder="🔍 Provenance/Client/Chauffeur...">
+                        <input type="text" id="filterDate_k" onkeyup="render('kenya')" placeholder="🔍 Date...">
+                        <select id="filterType_k" onchange="render('kenya')">
+                            <option value="ALL">Tous les types</option>
+                            <option value="ENTRÉE">Entrée</option>
+                            <option value="SORTIE">Sortie</option>
+                            <option value="ABÎMÉ">Abîmé / Perte</option>
+                        </select>
+                        <button onclick="generateLogPDF('kenya')" style="cursor:pointer;">🖨️ PDF</button>
+                    </div>
+                    <div class="scroll-area">
+                        <table><thead><tr><th>Reçu</th><th>Date</th><th>Type</th><th>Produit</th><th>Qté</th><th>Note</th><th>Chauffeur</th><th>Action</th></tr></thead><tbody id="logTable_k"></tbody></table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ONGLET CONFIRMATION / REÇUS -->
+        <div id="confirmSection" style="display:none;">
+            <div id="readOnlyBannerConfirm" class="admin-banner">
+                📄 Registre de confirmation des reçus, chauffeur et validation des rapports par le responsable.
+            </div>
+
+            <div class="sub-nav-tabs">
+                <button class="nav-btn active" id="btnSubConfirmMain" onclick="showConfirmSubTab('main')">📦 DÉPÔT PRINCIPAL</button>
+                <button class="nav-btn" id="btnSubConfirmKenya" onclick="showConfirmSubTab('kenya')">🏬 DÉPÔT KENYA</button>
+            </div>
+
+            <!-- Sous-onglet : Dépôt Principal -->
+            <div id="confirmSubMain">
+                <!-- TABLEAU DE BORD DÉPÔT PRINCIPAL CORRIGÉ ET TOTALEMENT DYNAMIQUE -->
+                <div class="summary">
+                    <div class="card" style="border-color:var(--success)">ENTRÉES<span id="statConfirmIn_main">0</span></div>
+                    <div class="card" style="border-color:var(--warning)">SORTIES<span id="statConfirmOut_main">0</span></div>
+                    <div class="card" style="border-color:var(--danger)">PERTES<span id="statConfirmDmg_main">0</span></div>
+                    <div class="card" style="border-color:var(--accent)">DISPONIBLE<span id="statConfirmNet_main">0</span></div>
+                </div>
+
+                <div class="table-wrapper">
+                    <div class="section-title">📄 REÇUS & CONFIRMATIONS - DÉPÔT PRINCIPAL</div>
+                    <div class="filter-header">
+                        <input type="text" id="fRecu_m" onkeyup="renderConfirmTable('main')" placeholder="🔍 N° Reçu...">
+                        <input type="text" id="fProd_m" onkeyup="renderConfirmTable('main')" placeholder="🔍 Nom Produit...">
+                        <input type="text" id="fChauffeur_m" onkeyup="renderConfirmTable('main')" placeholder="🔍 Nom Chauffeur...">
+                        <input type="text" id="fDate_m" onkeyup="renderConfirmTable('main')" placeholder="🔍 Date...">
+                    </div>
+                    <div class="scroll-area">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>N° Reçu</th>
+                                    <th>Date</th>
+                                    <th>Nom Produit</th>
+                                    <th>Quantité</th>
+                                    <th>Abîmé / État</th>
+                                    <th>Nom Chauffeur</th>
+                                    <th>Note / Client</th>
+                                    <th>Confirmation Responsable</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="confirmTableMain"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sous-onglet : Dépôt Kenya -->
+            <div id="confirmSubKenya" style="display:none;">
+                <div class="summary">
+                    <div class="card" style="border-color:var(--success)">ENTRÉES<span id="statConfirmIn_kenya">0</span></div>
+                    <div class="card" style="border-color:var(--warning)">SORTIES<span id="statConfirmOut_kenya">0</span></div>
+                    <div class="card" style="border-color:var(--danger)">PERTES<span id="statConfirmDmg_kenya">0</span></div>
+                    <div class="card" style="border-color:var(--accent)">DISPONIBLE<span id="statConfirmNet_kenya">0</span></div>
+                </div>
+
+                <div class="table-wrapper">
+                    <div class="section-title">📄 REÇUS & CONFIRMATIONS - DÉPÔT KENYA</div>
+                    <div class="filter-header">
+                        <input type="text" id="fRecu_k" onkeyup="renderConfirmTable('kenya')" placeholder="🔍 N° Reçu...">
+                        <input type="text" id="fProd_k" onkeyup="renderConfirmTable('kenya')" placeholder="🔍 Nom Produit...">
+                        <input type="text" id="fChauffeur_k" onkeyup="renderConfirmTable('kenya')" placeholder="🔍 Nom Chauffeur...">
+                        <input type="text" id="fDate_k" onkeyup="renderConfirmTable('kenya')" placeholder="🔍 Date...">
+                    </div>
+                    <div class="scroll-area">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>N° Reçu</th>
+                                    <th>Date</th>
+                                    <th>Nom Produit</th>
+                                    <th>Quantité</th>
+                                    <th>Abîmé / État</th>
+                                    <th>Nom Chauffeur</th>
+                                    <th>Note / Client</th>
+                                    <th>Confirmation Responsable</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="confirmTableKenya"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SUPER ADMIN -->
+        <div id="adminSection" style="display:none;">
+            <div class="box" id="adminAuth">
+                <h3>Vérification Administrateur</h3>
+                <input type="password" id="adminPass" placeholder="Mot de passe Super Admin">
+                <button class="btn" style="background:var(--primary)" onclick="authAdmin()">DÉVERROUILLER LE MODE ADMIN</button>
+            </div>
+            <div id="adminControls" style="display:none;">
+                <!-- AUTORISATION DE SAISIE POUR UTILISATEURS -->
+                <div class="box" style="margin-bottom:15px; border:2px solid var(--accent); background:#f0f9ff;">
+                    <h3 style="color:var(--accent); margin:0 0 10px 0;">🛡️ AUTORISATION DE SAISIE POUR UTILISATEURS / AGENTS</h3>
+                    <label style="font-weight:bold; font-size:0.9rem; display:flex; align-items:center; gap:10px; cursor:pointer; color:#0369a1;">
+                        <input type="checkbox" id="toggleUserSaisie" onchange="toggleUserSaisiePermission(this.checked)" style="width:20px; height:20px; cursor:pointer;">
+                        Autoriser les Utilisateurs/Agents à saisir des opérations (Réception, Livraison, Perte)
+                    </label>
+                    <p style="margin:8px 0 0 0; font-size:0.75rem; color:#64748b;">
+                        Si décoché, seuls les Super Administrateurs pourront ajouter/enregistrer des données. Les utilisateurs normaux verront la saisie bloquée.
+                    </p>
+                </div>
+
+                <div class="box">
+                    <h3>Changer le Mot de Passe Principal (Utilisateurs/Menu)</h3>
+                    <input type="password" id="newPin" placeholder="Nouveau mot de passe principal">
+                    <button class="btn" style="background:var(--success)" onclick="updatePin()">ENREGISTRER LE MOT DE PASSE</button>
+                </div>
+
+                <div class="box" style="margin-top:15px;">
+                    <h3>⚙️ Configuration des Onglets & Mots de Passe</h3>
+
+                    <div style="background:#eff6ff; border:1.5px solid var(--accent); padding:12px; border-radius:8px; margin-bottom:12px;">
+                        <h4 style="margin:0 0 8px 0; color:var(--accent);">🔑 MOT DE PASSE DE L'ONGLET CONFIRMATION</h4>
+                        <label style="font-weight:600; font-size:0.75rem;">Nom d'affichage de l'onglet :</label>
+                        <input type="text" id="tabName_confirm" placeholder="Ex: 📄 CONFIRMATION / REÇUS">
+                        
+                        <label style="font-weight:600; font-size:0.75rem;">Mot de passe d'accès (laisser vide pour aucun mot de passe) :</label>
+                        <div class="pass-input-wrapper">
+                            <input type="password" id="tabPass_confirm" placeholder="Créer ou modifier le mot de passe">
+                            <button type="button" class="btn-toggle-eye" onclick="togglePassVisibility('tabPass_confirm')" title="Afficher/Masquer">👁️</button>
+                        </div>
+                    </div>
+
+                    <div style="background:#f8fafc; border:1px solid #cbd5e1; padding:10px; border-radius:8px; margin-bottom:10px;">
+                        <h4 style="margin:0 0 5px 0; color:#334155;">📦 Onglet Dépôt Principal</h4>
+                        <input type="text" id="tabName_stock" placeholder="Nom Onglet Dépôt Principal">
+                        <div class="pass-input-wrapper">
+                            <input type="password" id="tabPass_stock" placeholder="Mot de passe Dépôt Principal">
+                            <button type="button" class="btn-toggle-eye" onclick="togglePassVisibility('tabPass_stock')" title="Afficher/Masquer">👁️</button>
+                        </div>
+                    </div>
+
+                    <div style="background:#f8fafc; border:1px solid #cbd5e1; padding:10px; border-radius:8px; margin-bottom:10px;">
+                        <h4 style="margin:0 0 5px 0; color:#334155;">🏬 Onglet Dépôt Kenya</h4>
+                        <input type="text" id="tabName_kenya" placeholder="Nom Onglet Dépôt Kenya">
+                        <div class="pass-input-wrapper">
+                            <input type="password" id="tabPass_kenya" placeholder="Mot de passe Dépôt Kenya">
+                            <button type="button" class="btn-toggle-eye" onclick="togglePassVisibility('tabPass_kenya')" title="Afficher/Masquer">👁️</button>
+                        </div>
+                    </div>
+
+                    <button class="btn" style="background:var(--accent); margin-top:10px;" onclick="saveTabConfig()">💾 ENREGISTRER LA CONFIGURATION & MOTS DE PASSE</button>
+                </div>
+
+                <div class="box" style="margin-top:15px; border:2px solid var(--danger)">
+                    <h3 style="color:var(--danger)">Action Critique</h3>
+                    <button class="btn" style="background:var(--danger)" onclick="clearAll()">VIDER TOUTE LA BASE DE DONNÉES</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="about-card">
+            <h3 style="color:var(--primary); margin-top:0; border-bottom:2px solid var(--accent); padding-bottom:6px; font-size:0.9rem; text-transform:uppercase;">ℹ️ À PROPOS & HISTORIQUE DE L'APPLICATION</h3>
+            <div id="aboutDisplay"></div>
+
+            <div id="aboutEditBox" style="display:none; margin-top:15px; border-top:1px dashed #ccc; padding-top:10px;">
+                <h4 style="color:var(--accent); margin:0 0 8px 0;">✍️ Modifier l'historique (Mode Concepteur/Admin)</h4>
+                <textarea id="aboutInput" rows="3"></textarea>
+                <button class="btn" style="background:var(--accent); margin-top:5px; width:auto; padding:6px 15px;" onclick="saveAboutInfo()">ENREGISTRER LES MODIFICATIONS</button>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<datalist id="fullProdList"></datalist>
+<datalist id="fullProdList_k"></datalist>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyDIoNhqY29wmH8q1C4FM6t3lVVmf9xKCQY",
+        authDomain: "miller-37668.firebaseapp.com",
+        databaseURL: "https://miller-37668-default-rtdb.europe-west1.firebasedatabase.app",
+        projectId: "miller-37668",
+        storageBucket: "miller-37668.firebasestorage.app",
+        messagingSenderId: "798054366607",
+        appId: "1:798054366607:web:2eacfa543b2a2dbddb1ffa",
+        measurementId: "G-WSDMR99DQY"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const database = firebase.database();
+    
+    let db = []; 
+    let db_k = []; 
+    let notificationsList = [];
+    let isSuperAdmin = false;
+    let allowUserSaisie = true;
+    let unlockedTabs = {};
+
+    let tabConfig = {
+        stock: { name: "📦 DÉPÔT PRINCIPAL", pass: "" },
+        kenya: { name: "🏬 DÉPÔT KENYA", pass: "" },
+        confirm: { name: "📄 CONFIRMATION / REÇUS", pass: "" }
+    };
+
+    const defaultAbout = "Conçu par Ir Freddy KIFENDE SHAMAMBA ,Tel: +243991397002,Mail:shamambafred@gmail.com,Lubumashi,Haut-Katanga,RD CONGO";
+
+    function startClock() {
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('appClock').innerText = now.toLocaleTimeString('fr-FR');
+        }
+        updateClock();
+        setInterval(updateClock, 1000);
+    }
+
+    function securityBridge() {
+        if (localStorage.getItem('fred_act') !== 'OK') document.getElementById('firstLaunchOverlay').style.display='flex';
+        else if (sessionStorage.getItem('fred_logged') !== 'OK') document.getElementById('loginOverlay').style.display='flex';
+        else openApp();
+    }
+
+    function verifyFirstLaunch() {
+        const keys = ["inventory1990", "000000fc", "invent1901fc", "invent200fc", "invent201fc"];
+        const inputCode = document.getElementById('firstLaunchCode').value.trim();
+        if(keys.includes(inputCode)) {
+            localStorage.setItem('fred_act', 'OK'); 
+            location.reload();
+        } else {
+            alert("Code erroné.");
+        }
+    }
+
+    function updateLoginPlaceholder() {
+        const role = document.getElementById('loginRole').value;
+        const input = document.getElementById('pinCode');
+        if (role === 'admin') {
+            input.placeholder = "Mot de passe Super Admin";
+        } else {
+            input.placeholder = "Mot de passe principal";
+        }
+    }
+
+    function checkPin() {
+        const typedPin = document.getElementById('pinCode').value.trim();
+        const selectedRole = document.getElementById('loginRole').value;
+
+        database.ref('config/app_pin').once('value', s => {
+            const masterPin = s.val() || "12345678";
+            const adminPass = "admin123";
+
+            if (selectedRole === 'admin') {
+                if (typedPin === adminPass) {
+                    sessionStorage.setItem('fred_logged', 'OK');
+                    sessionStorage.setItem('fred_role', 'admin');
+                    openApp();
+                } else {
+                    alert("Mot de passe Super Admin incorrect.");
+                }
+            } else {
+                if (typedPin === masterPin || typedPin === adminPass) {
+                    sessionStorage.setItem('fred_logged', 'OK');
+                    sessionStorage.setItem('fred_role', typedPin === adminPass ? 'admin' : 'user');
+                    openApp();
+                } else {
+                    alert("Mot de passe principal incorrect.");
+                }
+            }
+        });
+    }
+
+    function openApp() {
+        document.getElementById('loginOverlay').style.display = 'none';
+        document.getElementById('mainApp').style.display = 'block';
+        
+        const savedRole = sessionStorage.getItem('fred_role');
+        isSuperAdmin = (savedRole === 'admin');
+
+        startClock();
+        sync();
+        syncNotifications();
+        syncAbout();
+        syncTabConfig();
+        syncSaisiePermission();
+        updateAdminUI();
+    }
+
+    function syncSaisiePermission() {
+        database.ref('config/allow_user_saisie').on('value', snap => {
+            const val = snap.val();
+            allowUserSaisie = (val !== null) ? val : true;
+            
+            const checkbox = document.getElementById('toggleUserSaisie');
+            if (checkbox) checkbox.checked = allowUserSaisie;
+
+            applySaisiePermissionsUI();
+        });
+    }
+
+    function toggleUserSaisiePermission(checked) {
+        database.ref('config/allow_user_saisie').set(checked);
+    }
+
+    function applySaisiePermissionsUI() {
+        const canSubmit = isSuperAdmin || allowUserSaisie;
+        
+        document.querySelectorAll('.btn-action').forEach(btn => {
+            btn.disabled = !canSubmit;
+        });
+
+        const bannerMain = document.getElementById('readOnlyBannerMain');
+        if (bannerMain) {
+            if (!canSubmit) {
+                bannerMain.innerHTML = "⛔ <strong>Saisie Désactivée par l'Administrateur :</strong> Vous ne pouvez pas enregistrer de nouveaux flux pour le moment.";
+                bannerMain.style.background = "#fef2f2";
+                bannerMain.style.color = "#991b1b";
+            } else {
+                bannerMain.innerHTML = "ℹ️ Mode Agent/Utilisateur : Enregistrement libre des flux. Les données s'affichent instantanément dans les tableaux et le tableau de bord.";
+                bannerMain.style.background = "#e0f2fe";
+                bannerMain.style.color = "#0369a1";
+            }
+        }
+
+        const bannerKenya = document.getElementById('readOnlyBannerKenya');
+        if (bannerKenya) {
+            if (!canSubmit) {
+                bannerKenya.innerHTML = "⛔ <strong>Saisie Désactivée par l'Administrateur :</strong> Vous ne pouvez pas enregistrer de nouveaux flux pour le moment.";
+                bannerKenya.style.background = "#fef2f2";
+                bannerKenya.style.color = "#991b1b";
+            } else {
+                bannerKenya.innerHTML = "ℹ️ Mode Agent/Utilisateur : Enregistrement libre des flux pour le dépôt Kenya.";
+                bannerKenya.style.background = "#e0f2fe";
+                bannerKenya.style.color = "#0369a1";
+            }
+        }
+    }
+
+    function sync() {
+        try {
+            db = JSON.parse(localStorage.getItem('miller_db_main')) || [];
+            db_k = JSON.parse(localStorage.getItem('miller_db_kenya')) || [];
+            render('main');
+            render('kenya');
+            renderConfirmTable('main');
+            renderConfirmTable('kenya');
+        } catch(e) { console.error("Erreur cache local:", e); }
+
+        database.ref('movements').on('value', snap => {
+            const data = snap.val();
+            if (data) {
+                db = Object.keys(data).map(k => ({ key: k, ...data[k] })).reverse();
+                localStorage.setItem('miller_db_main', JSON.stringify(db));
+            } else {
+                db = [];
+            }
+            render('main');
+            renderConfirmTable('main');
+        });
+
+        database.ref('movements_kenya').on('value', snap => {
+            const data = snap.val();
+            if (data) {
+                db_k = Object.keys(data).map(k => ({ key: k, ...data[k] })).reverse();
+                localStorage.setItem('miller_db_kenya', JSON.stringify(db_k));
+            } else {
+                db_k = [];
+            }
+            render('kenya');
+            renderConfirmTable('kenya');
+        });
+    }
+
+    function syncNotifications() {
+        database.ref('notifications').on('value', snap => {
+            const data = snap.val();
+            notificationsList = data ? Object.keys(data).map(k => ({ key: k, ...data[k] })) : [];
+            renderNotifications();
+        });
+    }
+
+    function renderNotifications() {
+        const container = document.getElementById('notificationArea');
+        const headerBadge = document.getElementById('headerRejectionBadge');
+        const headerText = document.getElementById('headerRejectionText');
+
+        if (!container) return;
+        container.innerHTML = "";
+
+        // MISE À JOUR DE L'ALERTE DANS L'EN-TÊTE (VISIBILITÉ PERMANENTE)
+        if (notificationsList.length > 0) {
+            if (headerBadge) headerBadge.style.display = 'flex';
+            const lastNotif = notificationsList[notificationsList.length - 1];
+            if (headerText) {
+                headerText.innerText = `${notificationsList.length} Rejet(s) | Reçu N° ${lastNotif.recu || ''} : "${lastNotif.reason || ''}"`;
+            }
+        } else {
+            if (headerBadge) headerBadge.style.display = 'none';
+        }
+
+        // AFFICHAGE DES CARTES DE NOTIFICATION (ACCESSIBLES ET RÉSOTABLES PAR TOUS)
+        notificationsList.forEach(n => {
+            const depotName = n.depot === 'main' ? 'DÉPÔT PRINCIPAL' : 'DÉPÔT KENYA';
+            container.innerHTML += `
+                <div class="notif-card">
+                    <div>
+                        <span class="notif-tag">REJET (${depotName})</span>
+                        <strong>Reçu N° ${n.recu || 'N/A'} - ${n.prod || '-'} (${n.qte || 0})</strong><br>
+                        <small>Motif : "${n.reason || ''}" — Par : ${n.author || 'Responsable'} le ${n.date || '-'}</small>
+                    </div>
+                    <button class="btn-resolve" onclick="resolveNotification('${n.key}')">✔ Résoudre / Masquer</button>
+                </div>
+            `;
+        });
+    }
+
+    function resolveNotification(key) {
+        database.ref(`notifications/${key}`).remove();
+    }
+
+    function handle(type, depot) {
+        if (!isSuperAdmin && !allowUserSaisie) {
+            alert("⛔ Action refusée : L'administrateur a désactivé l'autorisation de saisie pour les utilisateurs.");
+            return;
+        }
+
+        const isMain = depot === 'main';
+        const pId = isMain ? (type==='ENTRÉE'?'pIn':type==='SORTIE'?'pOut':'pDmg') : (type==='ENTRÉE'?'pIn_k':type==='SORTIE'?'pOut_k':'pDmg_k');
+        const qId = isMain ? (type==='ENTRÉE'?'qIn':type==='SORTIE'?'qOut':'qDmg') : (type==='ENTRÉE'?'qIn_k':type==='SORTIE'?'qOut_k':'qDmg_k');
+        const dId = isMain ? (type==='ENTRÉE'?'dIn':type==='SORTIE'?'dOut':'dDmg') : (type==='ENTRÉE'?'dIn_k':type==='SORTIE'?'dOut_k':'dDmg_k');
+        const cId = isMain ? (type==='ENTRÉE'?'cIn':type==='SORTIE'?'cOut':'cDmg') : (type==='ENTRÉE'?'cIn_k':type==='SORTIE'?'cOut_k':'cDmg_k');
+
+        const elP = document.getElementById(pId);
+        const elQ = document.getElementById(qId);
+        const elD = document.getElementById(dId);
+        const elC = document.getElementById(cId);
+
+        const prod = (elP?.value || '').trim();
+        const qte = parseFloat(elQ?.value);
+        const note = (elD?.value || '').trim();
+        const chauffeur = (elC?.value || '').trim();
+
+        if(!prod || isNaN(qte) || qte <= 0) {
+            alert("Veuillez renseigner un produit valide et une quantité positive.");
+            return;
+        }
+
+        const recuNum = 'REC-' + Date.now().toString().slice(-6);
+        const targetRef = isMain ? 'movements' : 'movements_kenya';
+        const newRef = database.ref(targetRef).push();
+
+        const item = {
+            key: newRef.key,
+            id: recuNum,
+            recu: recuNum,
+            date: new Date().toLocaleString('fr-FR'),
+            type: type,
+            prod: prod,
+            qte: qte,
+            note: note || '-',
+            chauffeur: chauffeur || '-',
+            confirmStatus: 'En attente'
+        };
+
+        if (isMain) {
+            db.unshift(item);
+            localStorage.setItem('miller_db_main', JSON.stringify(db));
+        } else {
+            db_k.unshift(item);
+            localStorage.setItem('miller_db_kenya', JSON.stringify(db_k));
+        }
+
+        // VIDAGE DES CHAMPS POUR LA PROCHAINE SAISIE
+        if (elP) elP.value = '';
+        if (elQ) elQ.value = '';
+        if (elD) elD.value = '';
+        if (elC) elC.value = '';
+
+        render(depot);
+        renderConfirmTable(depot);
+
+        newRef.set(item, (error) => {
+            if (error) console.error("Erreur synchro cloud:", error);
+        });
+
+        alert(`Opération enregistrée ! Reçu N° ${recuNum}`);
+    }
+
+    function render(depot) {
+        const isMain = depot === 'main';
+        const dataList = isMain ? db : db_k;
+
+        let totalIn = 0, totalOut = 0, totalDmg = 0;
+        let inv = {};
+
+        const filterP = (document.getElementById(isMain ? 'filterProd' : 'filterProd_k')?.value || '').toLowerCase();
+        const filterV = (document.getElementById(isMain ? 'filterProv' : 'filterProv_k')?.value || '').toLowerCase();
+        const filterD = (document.getElementById(isMain ? 'filterDate' : 'filterDate_k')?.value || '').toLowerCase();
+        const filterT = document.getElementById(isMain ? 'filterType' : 'filterType_k')?.value || 'ALL';
+
+        const logBody = document.getElementById(isMain ? 'logTable' : 'logTable_k');
+        if (logBody) logBody.innerHTML = '';
+
+        (dataList || []).forEach(item => {
+            if (!item) return;
+            const qte = parseFloat(item.qte) || 0;
+            const prod = (item.prod || 'Inconnu').trim();
+            const note = item.note || '-';
+            const chauffeur = item.chauffeur || '-';
+            const date = item.date || '-';
+            const type = item.type || 'ENTRÉE';
+
+            if (type === 'ENTRÉE') { totalIn += qte; inv[prod] = (inv[prod] || 0) + qte; }
+            else if (type === 'SORTIE') { totalOut += qte; inv[prod] = (inv[prod] || 0) - qte; }
+            else if (type === 'ABÎMÉ') { totalDmg += qte; inv[prod] = (inv[prod] || 0) - qte; }
+
+            const matchP = prod.toLowerCase().includes(filterP);
+            const matchV = (note + ' ' + chauffeur).toLowerCase().includes(filterV);
+            const matchD = date.toLowerCase().includes(filterD);
+            const matchT = filterT === 'ALL' || type === filterT;
+
+            if (logBody && matchP && matchV && matchD && matchT) {
+                let badgeClass = type === 'ENTRÉE' ? 'b-in' : type === 'SORTIE' ? 'b-out' : 'b-dmg';
+                
+                let actionsHTML = isSuperAdmin ? `
+                    <button class="btn-edit" onclick="editItem('${item.key}', '${depot}')" title="Modifier">✏️</button>
+                    <button class="btn-del" onclick="deleteItem('${item.key}', '${depot}')" title="Supprimer">🗑️</button>
+                ` : `<small style="color:#94a3b8">🔒 Enregistré</small>`;
+
+                logBody.innerHTML += `
+                    <tr>
+                        <td><strong>${item.recu || item.id || '-'}</strong></td>
+                        <td>${date}</td>
+                        <td><span class="badge ${badgeClass}">${type}</span></td>
+                        <td>${prod}</td>
+                        <td><strong>${qte}</strong></td>
+                        <td>${note}</td>
+                        <td>${chauffeur}</td>
+                        <td>${actionsHTML}</td>
+                    </tr>
+                `;
+            }
+        });
+
+        const statInEl = document.getElementById(isMain ? 'statIn' : 'statIn_k');
+        const statOutEl = document.getElementById(isMain ? 'statOut' : 'statOut_k');
+        const statDmgEl = document.getElementById(isMain ? 'statDmg' : 'statDmg_k');
+        const statNetEl = document.getElementById(isMain ? 'statNet' : 'statNet_k');
+
+        if (statInEl) statInEl.innerText = totalIn;
+        if (statOutEl) statOutEl.innerText = totalOut;
+        if (statDmgEl) statDmgEl.innerText = totalDmg;
+        if (statNetEl) statNetEl.innerText = totalIn - totalOut - totalDmg;
+
+        const stockFilter = (document.getElementById(isMain ? 'sfName' : 'sfName_k')?.value || '').toLowerCase();
+        const stockBody = document.getElementById(isMain ? 'stockTable' : 'stockTable_k');
+        const datalist = document.getElementById(isMain ? 'fullProdList' : 'fullProdList_k');
+        
+        if (stockBody) stockBody.innerHTML = '';
+        if (datalist) datalist.innerHTML = '';
+
+        Object.keys(inv).sort().forEach(prodName => {
+            if (datalist) datalist.innerHTML += `<option value="${prodName}">`;
+            if (stockBody && prodName.toLowerCase().includes(stockFilter)) {
+                stockBody.innerHTML += `
+                    <tr>
+                        <td><strong>${prodName}</strong></td>
+                        <td><span style="font-weight:bold; color:${inv[prodName] < 0 ? 'var(--danger)':'var(--primary)'}">${inv[prodName]}</span></td>
+                    </tr>
+                `;
+            }
+        });
+    }
+
+    // FONCTION DE RENDU ET CALCUL DYNAMIQUE DU TABLEAU DE BORD DE CONFIRMATION
+    function renderConfirmTable(depot) {
+        const isMain = depot === 'main';
+        const dataList = isMain ? db : db_k;
+        const tbody = document.getElementById(isMain ? 'confirmTableMain' : 'confirmTableKenya');
+        if (!tbody) return;
+        tbody.innerHTML = '';
+
+        const fR = (document.getElementById(isMain ? 'fRecu_m' : 'fRecu_k')?.value || '').toLowerCase();
+        const fP = (document.getElementById(isMain ? 'fProd_m' : 'fProd_k')?.value || '').toLowerCase();
+        const fC = (document.getElementById(isMain ? 'fChauffeur_m' : 'fChauffeur_k')?.value || '').toLowerCase();
+        const fD = (document.getElementById(isMain ? 'fDate_m' : 'fDate_k')?.value || '').toLowerCase();
+
+        let cIn = 0, cOut = 0, cDmg = 0;
+
+        (dataList || []).forEach(item => {
+            if (!item) return;
+            const qte = parseFloat(item.qte) || 0;
+            const prod = item.prod || '-';
+            const chauffeur = item.chauffeur || '-';
+            const note = item.note || '-';
+            const date = item.date || '-';
+            const recu = item.recu || item.id || '-';
+            const type = item.type || 'ENTRÉE';
+
+            const mR = recu.toLowerCase().includes(fR);
+            const mP = prod.toLowerCase().includes(fP);
+            const mC = chauffeur.toLowerCase().includes(fC);
+            const mD = date.toLowerCase().includes(fD);
+
+            if (mR && mP && mC && mD) {
+                // CALCUL DYNAMIQUE DES TOTALS
+                if (type === 'ENTRÉE') cIn += qte;
+                else if (type === 'SORTIE') cOut += qte;
+                else if (type === 'ABÎMÉ') cDmg += qte;
+
+                const status = item.confirmStatus || 'En attente';
+                let statusBadge = `<span class="badge b-out">${status}</span>`;
+                if (status === 'Validé') statusBadge = `<span class="badge b-in">Validé</span>`;
+                if (status === 'REJETÉ') statusBadge = `<span class="badge b-dmg">REJETÉ</span>`;
+
+                let actions = '';
+                if (status === 'En attente') {
+                    actions = `
+                        <button class="btn-confirm-action" onclick="confirmItem('${item.key}', '${depot}')">✔ Valider</button>
+                        <button class="btn-reject-action" onclick="rejectItem('${item.key}', '${depot}')">✖ Rejeter</button>
+                    `;
+                } else if (status === 'REJETÉ') {
+                    actions = `<small style="color:var(--danger)">Motif: ${item.rejectReason || 'N/A'}</small>`;
+                } else {
+                    actions = `<small style="color:var(--success)">Confirmé</small>`;
+                }
+
+                tbody.innerHTML += `
+                    <tr>
+                        <td><strong>${recu}</strong></td>
+                        <td>${date}</td>
+                        <td>${prod}</td>
+                        <td><strong>${qte}</strong></td>
+                        <td>${type}</td>
+                        <td>${chauffeur}</td>
+                        <td>${note}</td>
+                        <td>${statusBadge}</td>
+                        <td>${actions}</td>
+                    </tr>
+                `;
+            }
+        });
+
+        // RECALCUL DES CARTES DU TABLEAU DE BORD DE CONFIRMATION
+        const cInEl = document.getElementById(isMain ? 'statConfirmIn_main' : 'statConfirmIn_kenya');
+        const cOutEl = document.getElementById(isMain ? 'statConfirmOut_main' : 'statConfirmOut_kenya');
+        const cDmgEl = document.getElementById(isMain ? 'statConfirmDmg_main' : 'statConfirmDmg_kenya');
+        const cNetEl = document.getElementById(isMain ? 'statConfirmNet_main' : 'statConfirmNet_kenya');
+
+        if (cInEl) cInEl.innerText = cIn;
+        if (cOutEl) cOutEl.innerText = cOut;
+        if (cDmgEl) cDmgEl.innerText = cDmg;
+        if (cNetEl) cNetEl.innerText = cIn - cOut - cDmg;
+    }
+
+    function confirmItem(key, depot) {
+        const path = depot === 'main' ? `movements/${key}` : `movements_kenya/${key}`;
+        const dataList = depot === 'main' ? db : db_k;
+        const item = dataList.find(x => x.key === key);
+        if (item) item.confirmStatus = 'Validé';
+        
+        renderConfirmTable(depot);
+        render(depot);
+
+        database.ref(path).update({ confirmStatus: 'Validé' });
+    }
+
+    function rejectItem(key, depot) {
+        const dataList = depot === 'main' ? db : db_k;
+        const item = dataList.find(x => x.key === key);
+        if (!item) return;
+
+        const reason = prompt("Veuillez saisir LA RAISON OBLIGATOIRE du rejet :");
+        if (reason === null) return;
+        if (!reason.trim()) {
+            alert("Le message de rejet est obligatoire ! Action annulée.");
+            return;
+        }
+
+        const author = isSuperAdmin ? "Super Admin" : "Responsable";
+        const dateStr = new Date().toLocaleString('fr-FR');
+        const path = depot === 'main' ? `movements/${key}` : `movements_kenya/${key}`;
+
+        item.confirmStatus = 'REJETÉ';
+        item.rejectReason = reason;
+        item.rejectedBy = author;
+        item.rejectedAt = dateStr;
+
+        renderConfirmTable(depot);
+        render(depot);
+
+        database.ref(path).update({
+            confirmStatus: 'REJETÉ',
+            rejectReason: reason,
+            rejectedBy: author,
+            rejectedAt: dateStr
+        });
+
+        // NOTIFICATION VISIBLE PAR TOUT LE MONDE
+        const notifRef = database.ref('notifications').push();
+        notifRef.set({
+            key: notifRef.key,
+            recu: item.recu || item.id,
+            prod: item.prod,
+            qte: item.qte,
+            reason: reason,
+            depot: depot,
+            date: dateStr,
+            author: author
+        });
+
+        alert("Demande rejetée avec succès et alerte diffusée à tous les utilisateurs !");
+    }
+
+    function deleteItem(key, depot) {
+        if (!isSuperAdmin) {
+            alert("🔒 Seul le Super Administrateur peut supprimer une ligne de l'historique.");
+            return;
+        }
+        if (confirm("Voulez-vous vraiment supprimer cet enregistrement ?")) {
+            const path = depot === 'main' ? `movements/${key}` : `movements_kenya/${key}`;
+            database.ref(path).remove();
+            
+            if (depot === 'main') {
+                db = db.filter(x => x.key !== key);
+                localStorage.setItem('miller_db_main', JSON.stringify(db));
+            } else {
+                db_k = db_k.filter(x => x.key !== key);
+                localStorage.setItem('miller_db_kenya', JSON.stringify(db_k));
+            }
+            render(depot);
+            renderConfirmTable(depot);
+        }
+    }
+
+    function editItem(key, depot) {
+        if (!isSuperAdmin) {
+            alert("🔒 Seul le Super Administrateur peut modifier la liste de flux historique.");
+            return;
+        }
+        const item = (depot === 'main' ? db : db_k).find(x => x.key === key);
+        if (!item) return;
+
+        const newProd = prompt("Modifier le nom du produit :", item.prod);
+        if (newProd === null) return;
+        const newQte = parseFloat(prompt("Modifier la quantité :", item.qte));
+        if (isNaN(newQte)) return;
+        const newNote = prompt("Modifier la provenance/note :", item.note);
+        const newChauffeur = prompt("Modifier le nom du chauffeur :", item.chauffeur);
+
+        const path = depot === 'main' ? `movements/${key}` : `movements_kenya/${key}`;
+        database.ref(path).update({
+            prod: newProd.trim(),
+            qte: newQte,
+            note: (newNote || '-').trim(),
+            chauffeur: (newChauffeur || '-').trim()
+        });
+    }
+
+    function tryShowTab(tabKey) {
+        const targetSection = tabKey === 'stock' ? 'stockSection' : (tabKey === 'kenya' ? 'kenyaSection' : (tabKey === 'confirm' ? 'confirmSection' : 'adminSection'));
+        
+        if (tabKey !== 'admin' && tabConfig[tabKey] && tabConfig[tabKey].pass && !unlockedTabs[tabKey]) {
+            const pass = prompt(`Saisissez le mot de passe pour accéder à "${tabConfig[tabKey].name}" :`);
+            if (pass === tabConfig[tabKey].pass) {
+                unlockedTabs[tabKey] = true;
+            } else {
+                alert("Mot de passe incorrect !");
+                return;
+            }
+        }
+
+        document.querySelectorAll('#mainApp > .container > div[id$="Section"]').forEach(el => el.style.display = 'none');
+        document.querySelectorAll('.nav-tabs .nav-btn').forEach(el => el.classList.remove('active'));
+
+        document.getElementById(targetSection).style.display = 'block';
+        
+        if(tabKey === 'stock') document.getElementById('btnStock').classList.add('active');
+        if(tabKey === 'kenya') document.getElementById('btnKenya').classList.add('active');
+        if(tabKey === 'confirm') {
+            document.getElementById('btnConfirm').classList.add('active');
+            renderConfirmTable('main');
+            renderConfirmTable('kenya');
+        }
+        if(tabKey === 'admin') document.getElementById('btnAdmin').classList.add('active');
+    }
+
+    function showConfirmSubTab(sub) {
+        document.getElementById('confirmSubMain').style.display = sub === 'main' ? 'block' : 'none';
+        document.getElementById('confirmSubKenya').style.display = sub === 'kenya' ? 'block' : 'none';
+        document.getElementById('btnSubConfirmMain').classList.toggle('active', sub === 'main');
+        document.getElementById('btnSubConfirmKenya').classList.toggle('active', sub === 'kenya');
+        renderConfirmTable(sub);
+    }
+
+    function authAdmin() {
+        if (document.getElementById('adminPass').value === 'admin123') {
+            isSuperAdmin = true;
+            sessionStorage.setItem('fred_role', 'admin');
+            updateAdminUI();
+            applySaisiePermissionsUI();
+            render('main');
+            render('kenya');
+            alert("Mode Super Admin déverrouillé !");
+        } else {
+            alert("Mot de passe Super Admin incorrect !");
+        }
+    }
+
+    function updateAdminUI() {
+        document.getElementById('aboutEditBox').style.display = isSuperAdmin ? 'block' : 'none';
+
+        if (isSuperAdmin) {
+            document.getElementById('adminAuth').style.display = 'none';
+            document.getElementById('adminControls').style.display = 'block';
+        } else {
+            document.getElementById('adminAuth').style.display = 'block';
+            document.getElementById('adminControls').style.display = 'none';
+        }
+
+        applySaisiePermissionsUI();
+    }
+
+    function updatePin() {
+        const pin = document.getElementById('newPin').value.trim();
+        if (pin) {
+            database.ref('config/app_pin').set(pin);
+            alert("Mot de passe principal mis à jour !");
+            document.getElementById('newPin').value = '';
+        }
+    }
+
+    function syncTabConfig() {
+        database.ref('config/tabs').on('value', s => {
+            const val = s.val();
+            if (val) {
+                tabConfig = val;
+                if(tabConfig.stock?.name) document.getElementById('btnStock').innerText = tabConfig.stock.name;
+                if(tabConfig.kenya?.name) document.getElementById('btnKenya').innerText = tabConfig.kenya.name;
+                if(tabConfig.confirm?.name) document.getElementById('btnConfirm').innerText = tabConfig.confirm.name;
+
+                document.getElementById('tabName_stock').value = tabConfig.stock?.name || '';
+                document.getElementById('tabPass_stock').value = tabConfig.stock?.pass || '';
+                document.getElementById('tabName_kenya').value = tabConfig.kenya?.name || '';
+                document.getElementById('tabPass_kenya').value = tabConfig.kenya?.pass || '';
+                document.getElementById('tabName_confirm').value = tabConfig.confirm?.name || '';
+                document.getElementById('tabPass_confirm').value = tabConfig.confirm?.pass || '';
+            }
+        });
+    }
+
+    function saveTabConfig() {
+        const config = {
+            stock: { name: document.getElementById('tabName_stock').value.trim() || '📦 DÉPÔT PRINCIPAL', pass: document.getElementById('tabPass_stock').value },
+            kenya: { name: document.getElementById('tabName_kenya').value.trim() || '🏬 DÉPÔT KENYA', pass: document.getElementById('tabPass_kenya').value },
+            confirm: { name: document.getElementById('tabName_confirm').value.trim() || '📄 CONFIRMATION / REÇUS', pass: document.getElementById('tabPass_confirm').value }
+        };
+        database.ref('config/tabs').set(config);
+        alert("Configuration des onglets et mots de passe enregistrée !");
+    }
+
+    function syncAbout() {
+        database.ref('config/about').on('value', s => {
+            const txt = s.val() || defaultAbout;
+            document.getElementById('aboutDisplay').innerHTML = `<p>${txt.replace(/\n/g, '<br>')}</p>`;
+            document.getElementById('aboutInput').value = txt;
+        });
+    }
+
+    function saveAboutInfo() {
+        const txt = document.getElementById('aboutInput').value;
+        database.ref('config/about').set(txt);
+        alert("Informations mises à jour !");
+    }
+
+    function togglePassVisibility(id) {
+        const input = document.getElementById(id);
+        input.type = input.type === 'password' ? 'text' : 'password';
+    }
+
+    function clearAll() {
+        if (confirm("⚠️ ATTENTION : Cela va effacer toutes les données ! Continuer ?")) {
+            database.ref('movements').remove();
+            database.ref('movements_kenya').remove();
+            database.ref('notifications').remove();
+            localStorage.removeItem('miller_db_main');
+            localStorage.removeItem('miller_db_kenya');
+            db = [];
+            db_k = [];
+            render('main');
+            render('kenya');
+            renderConfirmTable('main');
+            renderConfirmTable('kenya');
+            alert("Base de données réinitialisée.");
+        }
+    }
+
+    function logout() {
+        sessionStorage.removeItem('fred_logged');
+        sessionStorage.removeItem('fred_role');
+        location.reload();
+    }
+
+    function printInventoryPDF(depot) {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        const isMain = depot === 'main';
+        const dataList = isMain ? db : db_k;
+
+        let inv = {};
+        (dataList || []).forEach(item => {
+            if (!item) return;
+            const qte = parseFloat(item.qte) || 0;
+            const prod = item.prod || 'Inconnu';
+            if (item.type === 'ENTRÉE') inv[prod] = (inv[prod] || 0) + qte;
+            else inv[prod] = (inv[prod] || 0) - qte;
+        });
+
+        doc.text(`Rapport des Stocks - ${isMain ? 'Dépôt Principal' : 'Dépôt Kenya'}`, 14, 15);
+        const rows = Object.keys(inv).map(p => [p, inv[p]]);
+        doc.autoTable({ head: [['Désignation', 'Quantité']], body: rows, startY: 20 });
+        doc.save(`Stock_${depot}.pdf`);
+    }
+
+    function generateLogPDF(depot) {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        const isMain = depot === 'main';
+        const dataList = isMain ? db : db_k;
+
+        doc.text(`Historique des Flux - ${isMain ? 'Dépôt Principal' : 'Dépôt Kenya'}`, 14, 15);
+        const rows = (dataList || []).map(i => [i.recu || i.id || '-', i.date || '-', i.type || '-', i.prod || '-', i.qte || 0, i.note || '-', i.chauffeur || '-']);
+        doc.autoTable({ head: [['Reçu', 'Date', 'Type', 'Produit', 'Qté', 'Note', 'Chauffeur']], body: rows, startY: 20 });
+        doc.save(`Historique_${depot}.pdf`);
+    }
+</script>
+
+</body>
+</html>
